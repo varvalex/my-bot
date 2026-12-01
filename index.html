@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AI Chat — Groq</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-secondary: #f0f2f5;
+    --bg-bubble-user: #2f6fed;
+    --text: #111418;
+    --text-secondary: #70757c;
+    --border: #e1e4e8;
+    --accent: #2f6fed;
+    --accent-hover: #1f5fd8;
+    --shadow: 0 2px 12px rgba(0,0,0,.08);
+  }
+  html[data-theme="dark"] {
+    --bg: #17191d;
+    --bg-secondary: #23262b;
+    --bg-bubble-user: #2f6fed;
+    --text: #f2f4f7;
+    --text-secondary: #9aa0a8;
+    --border: #33373d;
+    --accent: #4d84f0;
+    --accent-hover: #3d74e0;
+    --shadow: 0 2px 12px rgba(0,0,0,.35);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: background .25s, color .25s;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #7c3aed, #2f6fed);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .header-title { font-weight: 700; font-size: 16px; line-height: 1.2; }
+  .header-sub { font-size: 11px; color: var(--text-secondary); line-height: 1.2; }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s;
+  }
+  .icon-btn:active { transform: scale(.94); }
+
+  .role-select {
+    max-width: 130px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 26px;
+  }
+
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 14px 8px;
+    scroll-behavior: smooth;
+  }
+
+  .msg {
+    max-width: 85%;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.5;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+    position: relative;
+  }
+  .msg.user {
+    margin-left: auto;
+    background: var(--bg-bubble-user);
+    color: #fff;
+    border-bottom-right-radius: 6px;
+  }
+  .msg.ai {
+    margin-right: auto;
+    background: var(--bg-secondary);
+    border-bottom-left-radius: 6px;
+  }
+  .msg.ai .copy-btn {
+    position: absolute;
+    right: 6px; top: 6px;
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .15s;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--shadow);
+  }
+  .msg.ai:hover .copy-btn, .msg.ai .copy-btn:focus { opacity: 1; }
+  .msg.ai .copy-btn:active { transform: scale(.9); }
+
+  .typing-dots { display: inline-flex; gap: 4px; padding: 6px 0; }
+  .typing-dots span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-secondary);
+    animation: blink 1.2s infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: .2s; }
+  .typing-dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink {
+    0%, 70%, 100% { opacity: .3; }
+    35% { opacity: 1; }
+  }
+  .cursor-blink { display: inline; }
+  .cursor-blink::after { content: '▋'; animation: blink 1s infinite; }
+
+  .welcome {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 100%; text-align: center; gap: 10px;
+  }
+  .welcome-icon { font-size: 52px; }
+  .welcome-title { font-size: 20px; font-weight: 700; }
+  .welcome-sub { font-size: 14px; color: var(--text-secondary); max-width: 280px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 10px; max-width: 320px; }
+  .chip {
+    padding: 10px 16px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform .1s, border-color .15s;
+  }
+  .chip:active { transform: scale(.96); }
+  .chip:hover { border-color: var(--accent); }
+
+  footer {
+    display: flex; gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+  #input {
+    flex: 1;
+    resize: none;
+    max-height: 120px;
+    padding: 11px 14px;
+    border-radius: 22px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text);
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s;
+  }
+  #input:focus { border-color: var(--accent); }
+  #send {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s;
+  }
+  #send:disabled { opacity: .5; }
+  #send:active { transform: scale(.92); }
+
+  #stopBtn {
+    display: none;
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: #e5484d;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+    align-items: center; justify-content: center;
+  }
+  #stopBtn.visible { display: flex; }
+  #stopBtn:active { transform: scale(.92); }
+
+  #toast {
+    position: fixed;
+    left: 50%; bottom: 90px;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--text);
+    color: var(--bg);
+    padding: 9px 18px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s, transform .25s;
+    z-index: 100;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #scrollDown {
+    display: none;
+    position: fixed;
+    right: 16px; bottom: 90px;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 17px;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    z-index: 20;
+    align-items: center; justify-content: center;
+  }
+  #scrollDown.visible { display: flex; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo">🤖</div>
+    <div>
+      <div class="header-title">AI Чат</div>
+      <div class="header-sub">Яндекс · YandexGPT</div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <select id="roleSelect" class="role-select" title="Роль ИИ">
+      <option value="assistant">🎭 Ассистент</option>
+      <option value="coder">👨‍💻 Программист</option>
+      <option value="translator">🌐 Переводчик</option>
+      <option value="writer">✍️ Писатель</option>
+      <option value="coach">🧘 Коуч</option>
+    </select>
+    <button class="icon-btn" id="exportBtn" title="Экспорт чата">💾</button>
+    <button class="icon-btn" id="themeBtn" title="Тема">🌙</button>
+  </div>
+</header>
+
+<div id="chat">
+  <div class="welcome" id="welcome">
+    <div class="welcome-icon">👋</div>
+    <div class="welcome-title">Чем могу помочь?</div>
+    <div class="welcome-sub">Задай вопрос, или выбери подсказку для быстрого старта</div>
+    <div class="chips" id="chips">
+      <button class="chip">💡 Объясни квантовую запутанность простыми словами</button>
+      <button class="chip">🐍 Напиши функцию на Python для чтения CSV</button>
+      <button class="chip">🧠 Дай 5 идей для стартапа в ИИ</button>
+      <button class="chip">📝 Составь план тренировок на неделю</button>
+    </div>
+  </div>
+</div>
+
+<button id="scrollDown" title="Вниз">↓</button>
+
+<footer>
+  <textarea id="input" rows="1" placeholder="Напиши сообщение..."></textarea>
+  <button id="stopBtn" title="Остановить генерацию">■</button>
+  <button id="send" title="Отправить">➤</button>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+// ==================== CONFIG ====================
+// URL публичного сервера бота (проксирует запросы к OpenRouter, ключ хранится там)
+const API_URL = 'https://your-bot-server.example'; // <- адрес сервера, где крутится main.py
+const GROQ_URL = API_URL + '/api/chat';
+const MODEL = 'yandexgpt/latest'; // модель задаётся на сервере
+const MAX_HISTORY = 20; // последних сообщений в контексте
+
+const ROLE_PROMPTS = {
+  assistant: 'Ты — дружелюбный и полезный ИИ-ассистент. Отвечай ясно, структурировано и по делу. Если уместно — используй списки и примеры. Отвечай на языке пользователя.',
+  coder: 'Ты — опытный программист-наставник. Помогай с кодом, давай рабочие примеры с комментариями, указывай на ошибки и лучшие практики. Используй markdown-блоки кода. Отвечай на языке пользователя.',
+  translator: 'Ты — профессиональный переводчик. Переводи текст пользователя. Если не указан язык — переведи на английский, если текст на английском — на русский. Сохраняй тон и стиль оригинала. Отвечай только переводом, без пояснений.',
+  writer: 'Ты — талантливый писатель и редактор. Помогай писать тексты: рассказы, статьи, письма, посты. Пиши живо, образно и грамотно. Адаптируй стиль под запрос пользователя. Отвечай на языке пользователя.',
+  coach: 'Ты — поддерживающий лайф-коуч. Задавай уточняющие вопросы, помогай пользователю разобраться в целях и найти решение самостоятельными шагами. Будь тёплым, эмпатичным и мотивирующим. Отвечай на языке пользователя.'
+};
+// ================================================
+
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const chatEl = document.getElementById('chat');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const stopBtn = document.getElementById('stopBtn');
+const roleSelect = document.getElementById('roleSelect');
+const themeBtn = document.getElementById('themeBtn');
+const exportBtn = document.getElementById('exportBtn');
+const welcomeEl = document.getElementById('welcome');
+const scrollDownBtn = document.getElementById('scrollDown');
+const toastEl = document.getElementById('toast');
+
+let messages = [];        // {role, content}
+let isGenerating = false;
+let abortController = null;
+let autoScroll = true;    // умный автоскролл
+
+// ---------- Toast ----------
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+// ---------- Тема ----------
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+  try { localStorage.setItem('theme', theme); } catch (e) {}
+}
+applyTheme((() => {
+  try { return localStorage.getItem('theme') || 'light'; } catch (e) { return 'light'; }
+})());
+themeBtn.addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+// ---------- Умный автоскролл ----------
+chatEl.addEventListener('scroll', () => {
+  const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 60;
+  if (isGenerating) {
+    autoScroll = atBottom; // во время генерации управляем автоскроллом
+    scrollDownBtn.classList.toggle('visible', !atBottom);
+  } else {
+    autoScroll = true;
+    scrollDownBtn.classList.remove('visible');
+  }
+});
+function scrollToBottom(force = false) {
+  if (autoScroll || force) chatEl.scrollTop = chatEl.scrollHeight;
+}
+scrollDownBtn.addEventListener('click', () => {
+  autoScroll = true;
+  chatEl.scrollTop = chatEl.scrollHeight;
+});
+
+// ---------- Ввод ----------
+inputEl.addEventListener('input', () => {
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+});
+inputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+sendBtn.addEventListener('click', sendMessage);
+
+document.getElementById('chips').addEventListener('click', (e) => {
+  if (e.target.classList.contains('chip')) {
+    inputEl.value = e.target.textContent.replace(/^\S+\s/, '');
+    sendMessage();
+  }
+});
+
+// ---------- Сообщения ----------
+function addMessage(role, content) {
+  welcomeEl.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+
+  const textSpan = document.createElement('span');
+  textSpan.className = 'text';
+  textSpan.textContent = content;
+  div.appendChild(textSpan);
+
+  if (role === 'ai') {
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'copy-btn';
+    copyBtn.textContent = '📋';
+    copyBtn.title = 'Копировать';
+    copyBtn.addEventListener('click', () => {
+      (navigator.clipboard?.writeText(textSpan.textContent) || Promise.reject())
+        .then(() => toast('Скопировано ✓'))
+        .catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = textSpan.textContent;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); toast('Скопировано ✓'); }
+          catch (e) { toast('Не удалось скопировать'); }
+          ta.remove();
+        });
+    });
+    div.appendChild(copyBtn);
+  }
+
+  chatEl.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function showTyping() {
+  const div = document.createElement('div');
+  div.className = 'msg ai';
+  div.id = 'typing';
+  div.innerHTML = '<span class="typing-dots"><span></span><span></span><span></span></span>';
+  chatEl.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+// ---------- Генерация ----------
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || isGenerating) return;
+
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  addMessage('user', text);
+  messages.push({ role: 'user', content: text });
+
+  isGenerating = true;
+  sendBtn.disabled = true;
+  stopBtn.classList.add('visible');
+  autoScroll = true;
+
+  const typing = showTyping();
+  abortController = new AbortController();
+
+  try {
+    const systemPrompt = ROLE_PROMPTS[roleSelect.value] || ROLE_PROMPTS.assistant;
+    const history = messages.slice(-MAX_HISTORY);
+
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'tma ' + (tg ? tg.initData : '')
+      },
+      signal: abortController.signal,
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [{ role: 'system', content: systemPrompt }, ...history],
+        stream: true,
+        temperature: 0.7,
+        max_tokens: 2048
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.text().catch(() => '');
+      throw new Error('HTTP ' + res.status + (err ? ': ' + err.slice(0, 200) : ''));
+    }
+
+    // SSE-парсинг
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let aiDiv = null;
+    let fullText = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') continue;
+
+        try {
+          const json = JSON.parse(data);
+          if (json.error) {
+            fullText += '\n❌ ' + (typeof json.error === 'string' ? json.error : JSON.stringify(json.error));
+            continue;
+          }
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) {
+            if (!aiDiv) {
+              typing.remove();
+              aiDiv = addMessage('ai', '');
+            }
+            fullText += delta;
+            const textSpan = aiDiv.querySelector('.text');
+            textSpan.textContent = fullText;
+            aiDiv.classList.add('cursor-blink');
+            scrollToBottom();
+          }
+        } catch (e) { /* пропускаем неполные JSON-чанки */ }
+      }
+    }
+
+    if (aiDiv) {
+      aiDiv.classList.remove('cursor-blink');
+      messages.push({ role: 'assistant', content: fullText });
+    } else {
+      typing.remove();
+      addMessage('ai', 'Пустой ответ от модели. Попробуй ещё раз.');
+    }
+
+  } catch (err) {
+    typing.remove();
+    if (err.name === 'AbortError') {
+      const last = chatEl.querySelector('.msg.ai:last-child');
+      if (last && last.classList.contains('cursor-blink')) {
+        last.classList.remove('cursor-blink');
+        const ts = last.querySelector('.text');
+        ts.textContent += '\n\n⏹ Генерация остановлена';
+        messages.push({ role: 'assistant', content: ts.textContent });
+      } else {
+        addMessage('ai', '⏹ Генерация остановлена');
+      }
+    } else {
+      console.error(err);
+      addMessage('ai', '❌ Ошибка: ' + err.message + '\n\nСервер недоступен или лимит запросов исчерпан. Попробуй позже.');
+    }
+  } finally {
+    isGenerating = false;
+    sendBtn.disabled = false;
+    stopBtn.classList.remove('visible');
+    abortController = null;
+    autoScroll = true;
+    scrollDownBtn.classList.remove('visible');
+    inputEl.focus();
+  }
+}
+
+function copyText(el) {
+  const span = el.querySelector('.text') || el;
+  navigator.clipboard?.writeText(span.textContent)
+    .then(() => toast('Скопировано ✓'))
+    .catch(() => toast('Не удалось скопировать'));
+}
+
+stopBtn.addEventListener('click', () => {
+  if (abortController) abortController.abort();
+});
+
+// ---------- Экспорт чата ----------
+exportBtn.addEventListener('click', () => {
+  if (!chatEl.querySelector('.msg')) {
+    toast('Чат пуст — нечего экспортировать');
+    return;
+  }
+  const roleNames = {
+    assistant: 'Ассистент', coder: 'Программист',
+    translator: 'Переводчик', writer: 'Писатель', coach: 'Коуч'
+  };
+  let text = 'AI Chat — YandexGPT\n';
+  text += 'Роль: ' + (roleNames[roleSelect.value] || 'Ассистент') + '\n';
+  text += 'Дата: ' + new Date().toLocaleString('ru-RU') + '\n';
+  text += '='.repeat(40) + '\n\n';
+
+  chatEl.querySelectorAll('.msg').forEach(el => {
+    const isUser = el.classList.contains('user');
+    const content = (el.querySelector('.text') || el).textContent;
+    text += (isUser ? '👤 Вы' : '🤖 ИИ') + ':\n' + content + '\n\n';
+  });
+
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'chat_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Чат сохранён 💾');
+});
+
+// Цвета Telegram-темы не применяем — своя белая/тёмная тема
+inputEl.focus();
+</script>
+</body>
+</html>
